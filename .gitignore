@@ -1,0 +1,16 @@
+/build/
+/tests/
+*.apk
+*.idsig
+*.dex
+*.p12
+*.jks
+*.keystore
+*.pem
+*.key
+*.dat
+*.log
+.env*
+local.properties
+.idea/
+.gradle/

@@ -1,0 +1,39 @@
+package dev.haven.cloudtrim;
+public class GuardTest implements Guard.Bar {
+    static class Item {boolean gone;}
+    Item home=new Item(),social=new Item(),mine=new Item();
+    Item[] items={home,social,mine};
+    int changes;
+    public int count(){return items.length;}
+    public Object child(int i){return items[i];}
+    public boolean gone(int i){return items[i].gone;}
+    public void hide(int i){items[i].gone=true;changes++;}
+    void expect(boolean ok){if(!ok)throw new AssertionError();}
+    void run(){
+        Guard g=new Guard();
+        expect(g.frame(this)==Guard.REBIND);
+        g.bind(this,1);
+        expect(g.frame(this)==Guard.REPAIRED && social.gone);
+        for(int i=0;i<100000;i++)expect(g.frame(this)==Guard.UNCHANGED);
+        expect(changes==1);
+        for(int i=0;i<100;i++){
+            social.gone=false;
+            expect(g.frame(this)==Guard.REPAIRED && social.gone && !mine.gone && !home.gone);
+        }
+        items[1]=new Item();
+        expect(g.frame(this)==Guard.REBIND && !gone(1));
+        g.bind(this,1);
+        expect(g.frame(this)==Guard.REPAIRED);
+        items=new Item[]{home,mine,social};
+        expect(g.frame(this)==Guard.REBIND && !mine.gone);
+        g.bind(this,2);
+        items=new Item[]{home,mine};
+        expect(g.frame(this)==Guard.REBIND);
+        g.bind(this,-1);
+        expect(g.frame(this)==Guard.UNCHANGED && !mine.gone && !home.gone);
+        items=new Item[0];
+        expect(g.frame(this)==Guard.REBIND);
+        System.out.println("Guard passed: 100000 stable frames, 100 reappearances, replacement, reorder, removal, no target, empty bar");
+    }
+    public static void main(String[] args){new GuardTest().run();}
+}
