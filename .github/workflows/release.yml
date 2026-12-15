@@ -1,0 +1,78 @@
+name: Android release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (vX.Y.Z)
+        required: true
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      CERT: 7a000d29281acb26a516be7f545ea0cd65e00f005fb8b4ef0c4ac7971488b939
+    steps:
+      - name: Validate tag
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "APK=CloudTrim-${TAG#v}-cloud.apk" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - name: Prepare SDK and Xposed API
+        run: |
+          grep -F "android:versionName=\"${TAG#v}\"" AndroidManifest.xml
+          sdkmanager --install 'platforms;android-37.0' 'build-tools;37.0.0' > "$RUNNER_TEMP/sdk.log" || { tail -c 1500 "$RUNNER_TEMP/sdk.log"; exit 1; }
+          echo "$ANDROID_HOME/build-tools/37.0.0" >> "$GITHUB_PATH"
+          curl -fsSL --retry 3 https://api.xposed.info/de/robv/android/xposed/api/82/api-82.jar -o api.jar
+          echo 'f48c635f1c7469fdec0e00ad2ea0b7a6b2f5b55065784a35b7ca3a84615e8e25  api.jar' | sha256sum -c -
+      - name: Test and compile
+        run: |
+          android="$ANDROID_HOME/platforms/android-37.0/android.jar"
+          mkdir tests classes dex
+          javac -encoding UTF-8 -d tests src/{Rule,Guard}.java test/*.java
+          java -cp tests dev.haven.cloudtrim.RuleTest
+          java -cp tests dev.haven.cloudtrim.GuardTest
+          aapt2 compile --dir res -o res.zip
+          aapt2 link -I "$android" --manifest AndroidManifest.xml -A assets -o base.apk res.zip
+          javac -encoding UTF-8 --release 8 -classpath "$android:api.jar" -d classes src/*.java
+          jar cf code.jar -C classes .
+          d8 --lib "$android" --classpath api.jar --min-api 34 --output dex code.jar
+          jar uf base.apk -C dex classes.dex
+          zipalign -f 4 base.apk aligned.apk
+      - name: Sign and verify original certificate
+        env:
+          KEY_DATA: ${{ secrets.CLOUDTRIM_KEYSTORE_BASE64 }}
+          CLOUDTRIM_PASS: ${{ secrets.CLOUDTRIM_PASS }}
+        run: |
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/signing.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEY_DATA" | base64 --decode > "$key"
+          unset KEY_DATA
+          apksigner sign --ks "$key" --ks-key-alias cloudtrim --ks-pass env:CLOUDTRIM_PASS --out "$APK" aligned.apk
+          unset CLOUDTRIM_PASS
+          apksigner verify --print-certs "$APK" | grep -F "certificate SHA-256 digest: $CERT"
+          zipalign -c 4 "$APK"
+          sha256sum "$APK"
+      - name: Publish verified APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            gh release create "$TAG" "$APK" --verify-tag --title "云乐简栏 $TAG" --generate-notes
+          fi
