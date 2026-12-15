@@ -34,7 +34,7 @@ jobs:
       - name: Prepare SDK and Xposed API
         run: |
           grep -F "android:versionName=\"${TAG#v}\"" AndroidManifest.xml
-          sdkmanager --install 'platforms;android-37.0' 'build-tools;37.0.0' > "$RUNNER_TEMP/sdk.log" || { tail -c 1500 "$RUNNER_TEMP/sdk.log"; exit 1; }
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-37.0' 'build-tools;37.0.0' > "$RUNNER_TEMP/sdk.log" || { tail -c 1500 "$RUNNER_TEMP/sdk.log"; exit 1; }
           echo "$ANDROID_HOME/build-tools/37.0.0" >> "$GITHUB_PATH"
           curl -fsSL --retry 3 https://api.xposed.info/de/robv/android/xposed/api/82/api-82.jar -o api.jar
           echo 'f48c635f1c7469fdec0e00ad2ea0b7a6b2f5b55065784a35b7ca3a84615e8e25  api.jar' | sha256sum -c -
