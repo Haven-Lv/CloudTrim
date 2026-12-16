@@ -23,9 +23,15 @@ public final class Bridge extends BroadcastReceiver {
             if(s==null || s.length()>150 || s.contains("\n")) return;
             boolean enabled=prefs(c).getBoolean("enabled",true);
             if(isOrderedBroadcast()) setResultCode(enabled?prefs(c).getInt("mode",1):2);
-            if(s.startsWith("结果 ")) prefs(c).edit().putString("last",time()+"\n"+s.substring(3)).apply();
+            if(s.startsWith("结果 ")){
+                SharedPreferences p=prefs(c);
+                int mode=i.getIntExtra("confirmedMode",0);
+                int visible=i.getIntExtra("visible",0);
+                boolean ok=enabled && mode==p.getInt("mode",1) && visible>0;
+                p.edit().putString("last",s.substring(3)).putString("when",time())
+                    .putInt("confirmedMode",ok?mode:0).putInt("visible",visible).apply();
+            }
             record(c,s);
         }catch(Exception ignored){}
     }
 }
-

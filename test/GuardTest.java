@@ -32,6 +32,14 @@ public class GuardTest implements Guard.Bar {
     }
     void run(){
         syncCases();
+        expect(Guard.confirmed(1,1,2,3,true));
+        expect(Guard.confirmed(12,1,2,3,true));
+        expect(!Guard.confirmed(1,1,2,3,false));
+        expect(!Guard.confirmed(1,1,3,3,true));
+        expect(!Guard.confirmed(1,1,0,3,true));
+        expect(!Guard.confirmed(2,1,2,3,true));
+        expect(!Guard.confirmed(13,1,2,3,true));
+        expect(!Guard.confirmed(1,-1,2,3,true));
         Guard g=new Guard();
         expect(g.frame(this)==Guard.REBIND);
         g.bind(this,1);

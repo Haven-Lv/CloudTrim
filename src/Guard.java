@@ -16,6 +16,10 @@ final class Guard {
             return true;
         }
     }
+    static boolean confirmed(int mode,int index,int visible,int total,boolean gone){
+        if(!gone || total<2 || visible!=total-1 || index<0 || index>=total)return false;
+        return mode==1 || (total==3 && mode==11+index);
+    }
     interface Bar {
         int count();
         Object child(int i);

@@ -59,7 +59,7 @@ public final class Hook implements IXposedHookLoadPackage {
                             }catch(Throwable e){fail(c,e);}
                         }
                     });
-                    report(c,"结果 1.3.0 已挂接 9.6.43，启动配置 · "+modeName(sync.mode));
+                    report(c,"结果 1.4.0 已挂接 9.6.43，启动配置 · "+modeName(sync.mode));
                     read(c,1);
                 } catch(Throwable e){ fail(c,e); }
             }
@@ -74,8 +74,11 @@ public final class Hook implements IXposedHookLoadPackage {
         return BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle();
     }
     private static void report(Context c,String s){
+        send(c,s,event(s));
+    }
+    private static void send(Context c,String s,Intent message){
         XposedBridge.log("CloudTrim "+s);
-        try{ c.sendBroadcast(event(s),null,options()); }
+        try{ c.sendBroadcast(message,null,options()); }
         catch(Throwable e){ XposedBridge.log("CloudTrim IPC "+e.getClass().getSimpleName()); }
     }
     private static void fail(Context c,Throwable e){
@@ -139,7 +142,7 @@ public final class Hook implements IXposedHookLoadPackage {
         main.postDelayed(()->finish(c,id,attempt,0,sent),3000);
         try{
             String pending=cache==null?"":cache.getString("pending","");
-            String msg="读取设置 · 1.3.0 · 第 "+attempt+" 次 · "+modeName(sync.mode)+pending;
+            String msg="读取设置 · 1.4.0 · 第 "+attempt+" 次 · "+modeName(sync.mode)+pending;
             c.sendOrderedBroadcast(event(msg),null,options(),new BroadcastReceiver(){
                 public void onReceive(Context ctx,Intent request){
                     finish(c,id,attempt,getResultCode(),sent);
@@ -242,7 +245,12 @@ public final class Hook implements IXposedHookLoadPackage {
                     long now=SystemClock.uptimeMillis();
                     if(!"重新隐藏".equals(cause) || fixes==1 || now-lastReport>=3000){
                         lastReport=now;
-                        report(c,"结果 "+cause+" · 第 "+(index+1)+" 项"+(gone(index)?"已隐藏":"仍显示")+" · 可见 "+visible+"/"+count()+" · 补隐藏 "+fixes+" 次");
+                        String result="结果 "+cause+" · 第 "+(index+1)+" 项"+(gone(index)?"已隐藏":"仍显示")+" · 可见 "+visible+"/"+count()+" · 补隐藏 "+fixes+" 次";
+                        Intent feedback=event(result);
+                        if(Guard.confirmed(sync.mode,index,visible,count(),gone(index))){
+                            feedback.putExtra("confirmedMode",sync.mode).putExtra("visible",visible);
+                        }
+                        send(c,result,feedback);
                     }
                 }
             }catch(Throwable e){stop();fail(c,e);}
