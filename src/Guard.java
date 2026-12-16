@@ -2,6 +2,20 @@ package dev.haven.cloudtrim;
 
 /** Holds only the current bar's direct child identities. */
 final class Guard {
+    // Reject late replies from superseded requests. Zero means no confirmed mode.
+    static final class Sync {
+        int mode, serial;
+        boolean busy;
+        static boolean valid(int value){return value==1 || value==2 || (value>=11 && value<=13);}
+        Sync(int cached){mode=valid(cached)?cached:0;}
+        int begin(){busy=true;return ++serial;}
+        boolean finish(int id,int value){
+            if(!busy || id!=serial)return false;
+            busy=false;
+            if(valid(value))mode=value;
+            return true;
+        }
+    }
     interface Bar {
         int count();
         Object child(int i);

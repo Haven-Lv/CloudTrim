@@ -46,7 +46,7 @@ public final class Main extends Activity implements SharedPreferences.OnSharedPr
             v.setPadding(a.left,a.top,a.right,a.bottom);return w;
         });
         page.setPadding(dp(20),dp(24),dp(20),dp(30));
-        line(page,"LSPOSED    /    1.2.0",12,RED,true);
+        line(page,"LSPOSED    /    1.3.0",12,RED,true);
         line(page,"云乐简栏",30,INK,true);
         line(page,"网易云音乐 9.6.43   ·   Android "+android.os.Build.VERSION.RELEASE,14,GRAY,false);
         LinearLayout box=panel();
@@ -67,16 +67,16 @@ public final class Main extends Activity implements SharedPreferences.OnSharedPr
             if(id!=1 && (id<11 || id>13))return;
             p.edit().putInt("mode",id).apply();
             Bridge.record(this,id==1?"自动识别":"手动选择第 "+(id-10)+" 项");
-            toast("请强行停止网易云音乐后重新打开");
+            toast("请切回网易云首页同步设置");
         });
         line(box,"仅在自动识别失败时手动选择。手动模式仅适用于三项底栏，按原顺序从左往右数，不检查标题。",14,GRAY,false);
         toggle.setOnCheckedChangeListener((b,on)->{
             p.edit().putBoolean("enabled",on).apply();
             Bridge.record(this,on?"已开启，等待重启网易云音乐":"已关闭，等待重启网易云音乐");
-            toast("请强行停止网易云音乐后重新打开");
+            toast("请切回网易云首页同步设置");
         });
         box=panel();line(box,"最近一次运行",17,INK,true);last=line(box,"",15,RED,false);
-        line(box,"在 LSPosed 启用模块，作用域只选网易云音乐。首次启用或修改开关后，强行停止网易云音乐，再打开首页。",14,GRAY,false);
+        line(box,"在 LSPosed 启用模块，作用域只选网易云音乐。首次启用或升级后，请强行停止网易云音乐再打开。之后切回首页会同步设置，通信失败时沿用上次设置。",14,GRAY,false);
         LinearLayout host=new LinearLayout(this);box.addView(host,-1,-2);
         button(host,"打开网易云音乐应用信息",false,v->{
             try{startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+Bridge.HOST)));}
@@ -106,7 +106,7 @@ public final class Main extends Activity implements SharedPreferences.OnSharedPr
     protected void onActivityResult(int id,int result,Intent data){
         super.onActivityResult(id,result,data);
         if(id!=7||result!=RESULT_OK||data==null||data.getData()==null)return;
-        String text="CloudTrim 1.2.0 / API "+android.os.Build.VERSION.SDK_INT+" / enabled="+p.getBoolean("enabled",true)+"\n"+p.getString("log","暂无记录");
+        String text="CloudTrim 1.3.0 / API "+android.os.Build.VERSION.SDK_INT+" / enabled="+p.getBoolean("enabled",true)+"\n"+p.getString("log","暂无记录");
         try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")){
             if(out==null)throw new IOException();
             out.write(text.getBytes(StandardCharsets.UTF_8));
@@ -114,5 +114,3 @@ public final class Main extends Activity implements SharedPreferences.OnSharedPr
         toast("日志已保存");
     }
 }
-
-

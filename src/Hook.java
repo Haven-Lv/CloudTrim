@@ -13,7 +13,7 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 public final class Hook implements IXposedHookLoadPackage {
 
     private Method code,view,at;
-    private boolean installed;
+    private boolean installed,resumed;
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam load){
         if(!Bridge.HOST.equals(load.packageName)||!Bridge.HOST.equals(load.processName)) return;
         XposedHelpers.findAndHookMethod(Instrumentation.class,"callActivityOnCreate",Activity.class,Bundle.class,new XC_MethodHook(){
@@ -42,12 +42,15 @@ public final class Hook implements IXposedHookLoadPackage {
                             catch(Throwable e){ fail(c,e); }
                         }
                     });
+                    loadCache(c);
                     installed=true;
                     XposedHelpers.findAndHookMethod(Instrumentation.class,"callActivityOnResume",Activity.class,new XC_MethodHook(){
                         protected void afterHookedMethod(MethodHookParam p){
                             try{
                                 Activity current=(Activity)p.args[0];
                                 if(!current.getClass().getName().equals(Bridge.HOST+".activity.MainActivity"))return;
+                                if(resumed)read(c,1);
+                                resumed=true;
                                 View root=current.getWindow().getDecorView();
                                 root.post(()->{
                                     try{if(root.isAttachedToWindow())findBars(c,bar,root);}
@@ -56,7 +59,8 @@ public final class Hook implements IXposedHookLoadPackage {
                             }catch(Throwable e){fail(c,e);}
                         }
                     });
-                    report(c,"结果 1.2.0 已挂接 9.6.43，等待底栏创建");
+                    report(c,"结果 1.3.0 已挂接 9.6.43，启动配置 · "+modeName(sync.mode));
+                    read(c,1);
                 } catch(Throwable e){ fail(c,e); }
             }
         });
@@ -97,8 +101,8 @@ public final class Hook implements IXposedHookLoadPackage {
         return s.length()<=16 && s.matches("[a-zA-Z0-9_一-龥-]+")?s:"*";
     }
     private final WeakHashMap<LinearLayout,java.lang.ref.WeakReference<Watch>> watchers=new WeakHashMap<>();
-    private int setting;
-    private boolean reading;
+    private Guard.Sync sync;
+    private SharedPreferences cache;
     private Handler main;
 
     private void watch(Context c,LinearLayout bar,String reason){
@@ -118,35 +122,64 @@ public final class Hook implements IXposedHookLoadPackage {
             for(int i=0;i<g.getChildCount();i++)findBars(c,type,g.getChildAt(i));
         }
     }
-    private void read(Context c,int attempt){
-        if(reading || setting!=0)return;
-        reading=true;
+    private void loadCache(Context c){
+        sync=new Guard.Sync(0);
         try{
-            c.sendOrderedBroadcast(event("读取设置 · 1.2.0 · 第 "+attempt+" 次"),null,options(),new BroadcastReceiver(){
+            cache=c.getSharedPreferences("dev.haven.cloudtrim.settings",Context.MODE_PRIVATE);
+            sync=new Guard.Sync(cache.getInt("mode",0));
+        }catch(Throwable e){cache=null;XposedBridge.log("CloudTrim cache unavailable");}
+    }
+    private static String modeName(int mode){
+        return mode==0?"无缓存":mode==1?"自动":mode==2?"关闭":"手动第"+(mode-10)+"项";
+    }
+    private void read(Context c,int attempt){
+        if(sync.busy)return;
+        int id=sync.begin();
+        long sent=SystemClock.elapsedRealtime();
+        main.postDelayed(()->finish(c,id,attempt,0,sent),3000);
+        try{
+            String pending=cache==null?"":cache.getString("pending","");
+            String msg="读取设置 · 1.3.0 · 第 "+attempt+" 次 · "+modeName(sync.mode)+pending;
+            c.sendOrderedBroadcast(event(msg),null,options(),new BroadcastReceiver(){
                 public void onReceive(Context ctx,Intent request){
-                    reading=false;
-                    int s=getResultCode();
-                    if(s!=1 && s!=2 && (s<11 || s>13)){retry(c,attempt);return;}
-                    setting=s;
-                    if(s==2)report(c,"结果 开关已关闭，保留原样");
-                    for(java.lang.ref.WeakReference<Watch> r:new java.util.ArrayList<>(watchers.values())){
-                        Watch w=r.get();
-                        if(w!=null && w.bar.isAttachedToWindow())w.start("设置就绪");
-                    }
+                    finish(c,id,attempt,getResultCode(),sent);
                 }
             },main,0,null,null);
-        }catch(Throwable e){reading=false;retry(c,attempt);}
+        }catch(Throwable e){finish(c,id,attempt,0,sent);}
     }
-    private void retry(Context c,int attempt){
-        if(attempt<3)main.postDelayed(()->read(c,attempt+1),attempt*800L);
-        else report(c,"结果 设置通信失败，返回首页时重试");
+    private void finish(Context c,int id,int attempt,int value,long sent){
+        int old=sync.mode;
+        if(!sync.finish(id,value))return;
+        long ms=SystemClock.elapsedRealtime()-sent;
+        try{
+            if(!Guard.Sync.valid(value)){
+                String fallback=old==0?"无缓存，保留原样":"沿用"+modeName(old);
+                String failure="同步失败 "+ms+"ms · "+fallback;
+                if(attempt<3)main.postDelayed(()->{
+                    if(sync.serial==id)read(c,attempt+1);
+                },attempt*800L);
+                report(c,"设置"+failure);
+                if(cache!=null)cache.edit().putString("pending"," · 上次 "+Bridge.time()+" "+failure).apply();
+                return;
+            }
+            if(old!=value){
+                for(java.lang.ref.WeakReference<Watch> r:new java.util.ArrayList<>(watchers.values())){
+                    Watch w=r.get();
+                    if(w!=null && w.bar.isAttachedToWindow())w.start("同步设置");
+                }
+            }
+            report(c,(value==2?"结果 ":"")+"已同步 · "+modeName(value)+" · "+ms+"ms");
+            if(cache!=null)cache.edit().putInt("mode",value).remove("pending").apply();
+        }catch(Throwable e){fail(c,e);}
     }
     private final class Watch implements View.OnAttachStateChangeListener,ViewTreeObserver.OnPreDrawListener,Guard.Bar {
         final Context c;
         final LinearLayout bar;
         final Guard guard=new Guard();
         ViewTreeObserver observer;
-        int generation,index=-1,fixes;
+        int generation,index=-1,fixes,previousVisibility;
+        View hidden;
+        float weight;
         boolean verify;
         String cause;
         long lastReport;
@@ -155,8 +188,21 @@ public final class Hook implements IXposedHookLoadPackage {
         public View child(int i){return bar.getChildAt(i);}
         public boolean gone(int i){return child(i).getVisibility()==View.GONE;}
         public void hide(int i){
-            child(i).setVisibility(View.GONE);
-            if(bar.getWeightSum()>0)bar.setWeightSum(0);
+            View v=child(i);
+            if(hidden!=v){
+                restore();
+                hidden=v;
+                previousVisibility=v.getVisibility();
+                weight=bar.getWeightSum();
+            }
+            v.setVisibility(View.GONE);
+            if(weight>0 && bar.getWeightSum()>0)bar.setWeightSum(0);
+        }
+        void restore(){
+            if(hidden==null)return;
+            if(hidden.getVisibility()==View.GONE)hidden.setVisibility(previousVisibility);
+            if(weight>0 && bar.getWeightSum()==0)bar.setWeightSum(weight);
+            hidden=null;
         }
         public void onViewAttachedToWindow(View v){start("底栏挂载");}
         public void onViewDetachedFromWindow(View v){stop();}
@@ -164,13 +210,14 @@ public final class Hook implements IXposedHookLoadPackage {
             generation++;
             if(observer!=null && observer.isAlive())observer.removeOnPreDrawListener(this);
             observer=null;
+            restore();
             verify=false;
         }
         void start(String reason){
             try{
                 stop();
-                if(setting==0){read(c,1);return;}
-                if(setting==2 || !bar.isAttachedToWindow())return;
+                if(sync.mode==0)return;
+                if(sync.mode==2 || !bar.isAttachedToWindow())return;
                 observer=bar.getViewTreeObserver();
                 observer.addOnPreDrawListener(this);
                 bind(reason,generation,0);
@@ -204,6 +251,7 @@ public final class Hook implements IXposedHookLoadPackage {
         void bind(String reason,int token,int pass){
             if(token!=generation || observer==null)return;
             try{
+                restore();
                 index=-1;verify=false;
                 guard.bind(this,-1);
                 int n=count();
@@ -225,7 +273,7 @@ public final class Hook implements IXposedHookLoadPackage {
                     labels[i]=hasLabel(child(i),0);
                     log.append(" ").append(i+1).append("=").append(safe(codes[i])).append("/").append(safe(titles[i]));
                 }
-                int target=Rule.select(setting,codes,titles,labels,linked);
+                int target=Rule.select(sync.mode,codes,titles,labels,linked);
                 if(target<0){
                     if(pass<2)main.postDelayed(()->bind(reason,token,pass+1),pass==0?350:1100);
                     else report(c,"结果 未匹配 · "+log.substring(0,Math.min(120,log.length())));
@@ -241,5 +289,3 @@ public final class Hook implements IXposedHookLoadPackage {
         }
     }
 }
-
-

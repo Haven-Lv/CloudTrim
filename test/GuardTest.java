@@ -9,7 +9,29 @@ public class GuardTest implements Guard.Bar {
     public boolean gone(int i){return items[i].gone;}
     public void hide(int i){items[i].gone=true;changes++;}
     void expect(boolean ok){if(!ok)throw new AssertionError();}
+    void syncCases(){
+        Guard.Sync s=new Guard.Sync(1);
+        int first=s.begin();
+        expect(s.busy && s.mode==1);
+        expect(s.finish(first,0) && !s.busy && s.mode==1);
+        int retry=s.begin();
+        expect(!s.finish(first,2) && s.busy && s.mode==1);
+        expect(s.finish(retry,12) && s.mode==12);
+        expect(!s.finish(retry,1) && s.mode==12);
+        s=new Guard.Sync(s.mode);
+        expect(s.mode==12 && s.finish(s.begin(),-1) && s.mode==12);
+        expect(s.finish(s.begin(),13) && s.mode==13);
+        expect(s.finish(s.begin(),2) && s.mode==2);
+        s=new Guard.Sync(s.mode);
+        expect(s.mode==2 && s.finish(s.begin(),0) && s.mode==2);
+        expect(s.finish(s.begin(),1) && s.mode==1);
+        s=new Guard.Sync(14);
+        expect(s.mode==0 && s.finish(s.begin(),0) && s.mode==0);
+        expect(s.finish(s.begin(),11) && s.mode==11);
+        System.out.println("Sync passed: cache, timeout, stale reply, manual position, disabled, empty cache");
+    }
     void run(){
+        syncCases();
         Guard g=new Guard();
         expect(g.frame(this)==Guard.REBIND);
         g.bind(this,1);
