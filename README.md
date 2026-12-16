@@ -6,9 +6,9 @@
 
 ## 实际效果
 
-| 网易云音乐 · 隐藏后 | 云乐简栏 · v1.4.0 实机界面 |
-| :---: | :---: |
-| <img src="docs/netease.jpg" width="300" alt="网易云音乐底栏只显示首页和我的"> | <img src="docs/cloudtrim.jpg" width="300" alt="模块确认已成功隐藏关注，底栏显示两项"> |
+| 网易云音乐 · 隐藏后 | 云乐简栏 v1.5.1 · 首页 | 智能识别 · 多选入口 |
+| :---: | :---: | :---: |
+| <img src="docs/netease.jpg" width="260" alt="网易云音乐底栏只显示首页和我的"> | <img src="docs/cloudtrim.jpg" width="260" alt="云乐简栏显示关注已成功隐藏，底栏剩余两项"> | <img src="docs/smart.jpg" width="260" alt="智能识别多选框中已勾选关注，还可选择笔记、搜索、首页和我的"> |
 
 ## 适配范围
 
