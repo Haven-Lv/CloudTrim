@@ -59,7 +59,7 @@ public final class Hook implements IXposedHookLoadPackage {
                             }catch(Throwable e){fail(c,e);}
                         }
                     });
-                    report(c,"结果 1.5.0 已挂接 9.6.43，启动配置 · "+modeName(sync.mode));
+                    report(c,"结果 1.5.1 已挂接 9.6.43，启动配置 · "+modeName(sync.mode));
                     read(c,1);
                 } catch(Throwable e){ fail(c,e); }
             }
@@ -144,7 +144,7 @@ public final class Hook implements IXposedHookLoadPackage {
         main.postDelayed(()->finish(c,id,attempt,0,sent,null),3000);
         try{
             String pending=cache==null?"":cache.getString("pending","");
-            String msg="读取设置 · 1.5.0 · 第 "+attempt+" 次 · "+modeName(sync.mode)+pending;
+            String msg="读取设置 · 1.5.1 · 第 "+attempt+" 次 · "+modeName(sync.mode)+pending;
             c.sendOrderedBroadcast(event(msg),null,options(),new BroadcastReceiver(){
                 public void onReceive(Context ctx,Intent request){
                     finish(c,id,attempt,getResultCode(),sent,getResultData());

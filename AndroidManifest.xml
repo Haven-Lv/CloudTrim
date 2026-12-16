@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.haven.cloudtrim" android:versionCode="6" android:versionName="1.5.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.haven.cloudtrim" android:versionCode="7" android:versionName="1.5.1">
  <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="37"/>
  <queries><package android:name="com.netease.cloudmusic"/></queries>
  <application android:allowBackup="false" android:label="云乐简栏" android:icon="@drawable/icon" android:theme="@style/App">

@@ -108,9 +108,30 @@ public final class Main extends Activity implements SharedPreferences.OnSharedPr
                 .setMessage("仅适用于三项底栏。按原始顺序从左往右数，手动模式会忽略按钮名称。")
                 .setPositiveButton("返回选择",(a,j)->choose()).show()).show();
     }
+    private static final String REPO="https://github.com/Haven-Lv/CloudTrim";
+    private void copyRepo(){
+        getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("CloudTrim",REPO));
+    }
     private void help(){
-        new AlertDialog.Builder(this).setTitle("使用说明")
-            .setMessage("1. 在 LSPosed 启用云乐简栏，作用域仅选网易云音乐 9.6.43。\n\n2. 首次安装或升级后，强行停止网易云音乐再打开，进入首页。\n\n3. 修改设置后切回网易云首页。同步失败时会沿用上次设置。\n\n自动识别只隐藏关注。智能识别可勾选多个入口，按名称匹配，至少保留一项。再次点智能识别可修改。按位置隐藏仅适用于三项底栏。")
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout content=box(true);
+        content.setPadding(dp(24),dp(14),dp(24),dp(8));
+        scroll.addView(content);
+        add(content,text("1. 在 LSPosed 启用云乐简栏，作用域仅选网易云音乐 9.6.43。\n\n2. 首次安装或升级后，强行停止网易云音乐再打开，进入首页。\n\n3. 修改设置后切回网易云首页。同步失败时会沿用上次设置。\n\n自动识别只隐藏关注。智能识别可勾选多个入口，按名称匹配，至少保留一项。再次点智能识别可修改。按位置隐藏仅适用于三项底栏。",15,INK,false),0);
+        add(content,text("GitHub 仓库",15,INK,true),20);
+        TextView link=text(REPO,15,RED,false);
+        link.setMinHeight(dp(48));
+        link.setGravity(Gravity.CENTER_VERTICAL);
+        link.setPaintFlags(link.getPaintFlags()|Paint.UNDERLINE_TEXT_FLAG);
+        link.setOnClickListener(v->{
+            try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(REPO)));}
+            catch(ActivityNotFoundException | SecurityException ex){copyRepo();toast("无法打开链接，已复制仓库地址");}
+        });
+        link.setOnLongClickListener(v->{copyRepo();return true;});
+        link.setFocusable(true);
+        add(content,link,0);
+        add(content,text("点击打开，长按复制地址",13,GRAY,false),0);
+        new AlertDialog.Builder(this).setTitle("使用说明").setView(scroll)
             .setPositiveButton("知道了",null)
             .setNeutralButton("网易云应用信息",(d,i)->{
                 try{startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+Bridge.HOST)));}
@@ -127,7 +148,7 @@ public final class Main extends Activity implements SharedPreferences.OnSharedPr
         page.setPadding(dp(20),dp(24),dp(20),dp(28));
         LinearLayout header=box(false);
         header.addView(text("云乐简栏",28,INK,true),new LinearLayout.LayoutParams(0,-2,1));
-        TextView version=text("v1.5.0",13,RED,true);
+        TextView version=text("v1.5.1",13,RED,true);
         version.setPadding(dp(10),dp(5),dp(10),dp(5));version.setBackground(shape(0xffffe8ec,14));
         header.addView(version);page.addView(header,-1,-2);
         add(page,text("适配网易云音乐 9.6.43",14,GRAY,false),6);
@@ -225,7 +246,7 @@ public final class Main extends Activity implements SharedPreferences.OnSharedPr
     protected void onActivityResult(int id,int result,Intent data){
         super.onActivityResult(id,result,data);
         if(id!=7||result!=RESULT_OK||data==null||data.getData()==null)return;
-        String text="CloudTrim 1.5.0 / API "+android.os.Build.VERSION.SDK_INT+" / enabled="+p.getBoolean("enabled",true)+"\n"+p.getString("log","暂无记录");
+        String text="CloudTrim 1.5.1 / API "+android.os.Build.VERSION.SDK_INT+" / enabled="+p.getBoolean("enabled",true)+"\n"+p.getString("log","暂无记录");
         try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")){
             if(out==null)throw new IOException();
             out.write(text.getBytes(StandardCharsets.UTF_8));
