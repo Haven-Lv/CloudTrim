@@ -1,9 +1,9 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.haven.cloudtrim" android:versionCode="5" android:versionName="1.4.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.haven.cloudtrim" android:versionCode="6" android:versionName="1.5.0">
  <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="37"/>
  <queries><package android:name="com.netease.cloudmusic"/></queries>
  <application android:allowBackup="false" android:label="云乐简栏" android:icon="@drawable/icon" android:theme="@style/App">
   <meta-data android:name="xposedmodule" android:value="true"/>
-  <meta-data android:name="xposeddescription" android:value="隐藏网易云音乐 9.6.43 底栏的关注按钮，保留原页面顺序。"/>
+  <meta-data android:name="xposeddescription" android:value="按名称隐藏网易云音乐 9.6.43 的底栏入口，保留原页面顺序。"/>
   <meta-data android:name="xposedminversion" android:value="82"/>
   <meta-data android:name="xposedscope" android:resource="@array/scope"/>
   <activity android:name=".Main" android:exported="true">

@@ -13,7 +13,7 @@ public class RuleTest {
     }
     public static void main(String[] args){
         check(1,1,"关注",false,true,"main","social","mine");
-        check(1,1,null,false,true,"main","social","mine");
+        check(-1,1,null,false,true,"main","social","mine");
         check(-1,1,"社区",false,true,"main","social","mine");
         check(-1,1,null,false,true,"main","social","voice","mine");
         check(1,1,null,true,true,"main","other","mine");
@@ -30,6 +30,21 @@ public class RuleTest {
         for(int i=11;i<=13;i++)check(i-11,i,null,false,false,"a","b","c");
         check(-1,12,null,false,true,"main","mine");
         check(-1,12,null,false,true,"main","social","voice","mine");
+        check(-1,1,"笔记",true,true,"main","social","mine");
+        String[] four={"首页","搜索","笔记","我的"};
+        boolean[] links={true,true,true,true}, targets=new boolean[4];
+        if(!Rule.name("main","首页true",false).equals("首页"))throw new AssertionError();
+        if(Rule.smart("关注",four,links,targets)!=-1)throw new AssertionError();
+        if(Rule.smart("笔记",four,links,targets)!=1 || !targets[2] || targets[1])throw new AssertionError();
+        if(Rule.smart("搜索|笔记",four,links,targets)!=2 || !targets[1] || !targets[2] || targets[0] || targets[3])throw new AssertionError();
+        if(Rule.smart("首页|搜索|笔记|我的",four,links,targets)!=-3 || targets[1])throw new AssertionError();
+        if(Rule.smart("笔记",new String[]{"首页","笔记","笔记","我的"},links,targets)!=-2)throw new AssertionError();
+        links[2]=false;
+        if(Rule.smart("搜索|笔记",four,links,targets)!=-2 || targets[1])throw new AssertionError();
+        for(String title:new String[]{"关注","笔记"}){
+            if(Rule.smart("关注|笔记",new String[]{"首页",title,"我的"},new boolean[]{true,true,true},new boolean[3])!=1)throw new AssertionError();
+        }
+        System.out.println("Smart selection passed");
         System.out.println(n+" tests passed");
     }
 }

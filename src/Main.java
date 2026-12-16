@@ -12,9 +12,10 @@ import java.nio.charset.StandardCharsets;
 
 public final class Main extends Activity implements SharedPreferences.OnSharedPreferenceChangeListener {
     private static final int INK=0xff202536, GRAY=0xff5b6374, RED=0xffbd2943, GREEN=0xff096b51;
-    private static final String[] MODES={"自动识别","隐藏第 1 项","隐藏第 2 项","隐藏第 3 项"};
-    private static final int[] IDS={1,11,12,13};
+    private static final String[] MODES={"自动识别","智能识别","隐藏第 1 项","隐藏第 2 项","隐藏第 3 项"};
+    private static final int[] IDS={1,Rule.SMART,11,12,13};
     private SharedPreferences p;
+    private Switch toggle;
     private TextView title,detail,stamp,badge,method;
     private LinearLayout page,status;
     private int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
@@ -60,10 +61,44 @@ public final class Main extends Activity implements SharedPreferences.OnSharedPr
     private SharedPreferences.Editor reset(){
         return p.edit().remove("last").remove("when").remove("confirmedMode").remove("visible");
     }
+    private void smart(){
+        String previous=p.getString("chosen","关注");
+        java.util.LinkedHashSet<String> options=new java.util.LinkedHashSet<>();
+        java.util.Collections.addAll(options,"关注","笔记","搜索");
+        for(String list:new String[]{p.getString("tabs",""),previous,"首页|我的"}){
+            for(String name:list.split("[|]"))if(!name.isEmpty())options.add(name);
+        }
+        String[] items=options.toArray(new String[0]);
+        boolean[] checked=new boolean[items.length];
+        for(int i=0;i<items.length;i++)checked[i]=Rule.contains(previous,items[i]);
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("勾选要隐藏的入口")
+            .setMultiChoiceItems(items,checked,(dialog,i,on)->checked[i]=on)
+            .setNeutralButton("返回",(dialog,i)->choose())
+            .setNegativeButton("取消",null).setPositiveButton("保存",null).create();
+        d.show();
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            java.util.ArrayList<String> selected=new java.util.ArrayList<>();
+            for(int i=0;i<items.length;i++)if(checked[i])selected.add(items[i]);
+            if(selected.isEmpty()){toast("请至少选择一个入口");return;}
+            String chosen=String.join("|",selected);
+            String tabs=p.getString("tabs","");
+            if(!tabs.isEmpty()){
+                boolean keep=false;
+                for(String t:tabs.split("[|]"))if(!Rule.contains(chosen,t))keep=true;
+                if(!keep){toast("请为最近检测到的底栏保留至少一项");return;}
+            }
+            d.dismiss();
+            if(p.getInt("mode",1)==Rule.SMART && previous.equals(chosen))return;
+            reset().putInt("mode",Rule.SMART).putString("chosen",chosen).apply();
+            Bridge.record(this,"智能识别 · "+chosen.replace('|','、'));
+            if(p.getBoolean("enabled",true))toast("切回网易云首页同步设置");
+        });
+    }
     private void choose(){
         new AlertDialog.Builder(this).setTitle("识别方式")
             .setSingleChoiceItems(MODES,choice(),(dialog,i)->{
                 dialog.dismiss();
+                if(IDS[i]==Rule.SMART){smart();return;}
                 if(choice()==i)return;
                 reset().putInt("mode",IDS[i]).apply();
                 Bridge.record(this,"识别方式 · "+MODES[i]);
@@ -75,7 +110,7 @@ public final class Main extends Activity implements SharedPreferences.OnSharedPr
     }
     private void help(){
         new AlertDialog.Builder(this).setTitle("使用说明")
-            .setMessage("1. 在 LSPosed 启用云乐简栏，作用域仅选网易云音乐 9.6.43。\n\n2. 首次安装或升级后，强行停止网易云音乐再打开，进入首页。\n\n3. 修改设置后切回网易云首页。同步失败时会沿用上次设置。\n\n自动识别失败时，可按原三项底栏从左到右的位置手动选择。仅隐藏入口，保留关注页面。")
+            .setMessage("1. 在 LSPosed 启用云乐简栏，作用域仅选网易云音乐 9.6.43。\n\n2. 首次安装或升级后，强行停止网易云音乐再打开，进入首页。\n\n3. 修改设置后切回网易云首页。同步失败时会沿用上次设置。\n\n自动识别只隐藏关注。智能识别可勾选多个入口，按名称匹配，至少保留一项。再次点智能识别可修改。按位置隐藏仅适用于三项底栏。")
             .setPositiveButton("知道了",null)
             .setNeutralButton("网易云应用信息",(d,i)->{
                 try{startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+Bridge.HOST)));}
@@ -92,7 +127,7 @@ public final class Main extends Activity implements SharedPreferences.OnSharedPr
         page.setPadding(dp(20),dp(24),dp(20),dp(28));
         LinearLayout header=box(false);
         header.addView(text("云乐简栏",28,INK,true),new LinearLayout.LayoutParams(0,-2,1));
-        TextView version=text("v1.4.0",13,RED,true);
+        TextView version=text("v1.5.0",13,RED,true);
         version.setPadding(dp(10),dp(5),dp(10),dp(5));version.setBackground(shape(0xffffe8ec,14));
         header.addView(version);page.addView(header,-1,-2);
         add(page,text("适配网易云音乐 9.6.43",14,GRAY,false),6);
@@ -105,7 +140,7 @@ public final class Main extends Activity implements SharedPreferences.OnSharedPr
         detail=text("",15,INK,false);add(status,detail,14);
         stamp=text("",13,GRAY,false);add(status,stamp,6);
         LinearLayout settings=panel();
-        Switch toggle=new Switch(this);toggle.setText("隐藏底栏「关注」");toggle.setTextColor(INK);
+        toggle=new Switch(this);toggle.setTextColor(INK);
         toggle.setTextSize(16);toggle.setTypeface(Typeface.DEFAULT_BOLD);toggle.setMinHeight(dp(60));
         toggle.setChecked(p.getBoolean("enabled",true));settings.addView(toggle,-1,-2);
         toggle.setOnCheckedChangeListener((b,on)->{
@@ -122,23 +157,31 @@ public final class Main extends Activity implements SharedPreferences.OnSharedPr
     }
     private void refresh(){
         boolean enabled=p.getBoolean("enabled",true);
-        int i=choice();method.setText(MODES[i]);
+        int i=choice(),mode=IDS[i];
+        boolean smart=mode==Rule.SMART;
+        toggle.setText(mode==1?"隐藏底栏「关注」":smart?"隐藏所选入口":"隐藏底栏第 "+(mode-10)+" 项");
+        method.setText(MODES[i]);
+        String chosen=p.getString("chosen","关注").replace('|','、');
         String last=p.getString("last",""),when=p.getString("when","");
         int n=p.getInt("visible",0);
         boolean ok=enabled && p.getInt("confirmedMode",0)==IDS[i] && n>0;
-        boolean error=last.startsWith("未匹配") || last.startsWith("处理失败") || last.contains("仍显示") || last.startsWith("版本不匹配");
-        int color=ok?GREEN:!enabled?GRAY:error?RED:0xff855412;
-        status.setBackground(shape(ok?0xffdcf6eb:!enabled?0xffe9ecf2:error?0xffffe8ec:0xfffff2d9,20));
-        badge.setBackground(shape(color,22));badge.setText(ok?"✓":!enabled?"−":error?"!":"…");
+        boolean error=last.startsWith("请至少") || last.startsWith("匹配冲突") || last.startsWith("未匹配") || last.startsWith("处理失败") || last.contains("仍显示") || last.startsWith("版本不匹配");
+        boolean absent=last.startsWith("未匹配") && (smart || mode==1);
+        int color=ok?GREEN:!enabled || absent?GRAY:error?RED:0xff855412;
+        status.setBackground(shape(ok?0xffdcf6eb:!enabled || absent?0xffe9ecf2:error?0xffffe8ec:0xfffff2d9,20));
+        badge.setBackground(shape(color,22));badge.setText(ok?"✓":!enabled || absent?"−":error?"!":"…");
         title.setTextColor(color);
-        title.setText(ok?"已成功隐藏":!enabled?"隐藏已关闭":error?"未能隐藏":"等待确认");
+        title.setText(ok?"已成功隐藏":!enabled?"隐藏已关闭":absent?"无需隐藏":error?"未能隐藏":"等待确认");
         String message;
-        if(ok)message=(i==0?"「关注」已隐藏":"已隐藏第 "+i+" 项")+"，底栏显示 "+n+" 项";
+        if(ok)message=(smart?"已隐藏"+p.getString("hidden","所选入口"):mode==1?"「关注」已隐藏":"已隐藏第 "+(mode-10)+" 项")+"，底栏显示 "+n+" 项";
         else if(!enabled)message=last.startsWith("已同步")?"已同步关闭设置":"切回网易云音乐首页，同步关闭设置";
         else if(last.startsWith("版本不匹配"))message="当前仅适配网易云音乐 9.6.43";
+        else if(last.startsWith("请至少"))message="已保留原底栏，请至少留一个可见入口";
+        else if(absent && !smart)message="未识别到「关注」，已保留原底栏";
+        else if(absent)message="当前底栏未找到所选入口，已保留原样";
         else if(error)message="请检查识别方式，或查看运行日志";
         else message="打开网易云音乐首页，等待底栏检测";
-        detail.setText(message);
+        detail.setText(smart && !ok && enabled?message+"\n已选 · "+chosen:message);
         stamp.setText(when.isEmpty()?"首次使用请查看下方说明":"最近检测  "+when);
     }
     private void logs(int pageIndex){
@@ -182,7 +225,7 @@ public final class Main extends Activity implements SharedPreferences.OnSharedPr
     protected void onActivityResult(int id,int result,Intent data){
         super.onActivityResult(id,result,data);
         if(id!=7||result!=RESULT_OK||data==null||data.getData()==null)return;
-        String text="CloudTrim 1.4.0 / API "+android.os.Build.VERSION.SDK_INT+" / enabled="+p.getBoolean("enabled",true)+"\n"+p.getString("log","暂无记录");
+        String text="CloudTrim 1.5.0 / API "+android.os.Build.VERSION.SDK_INT+" / enabled="+p.getBoolean("enabled",true)+"\n"+p.getString("log","暂无记录");
         try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")){
             if(out==null)throw new IOException();
             out.write(text.getBytes(StandardCharsets.UTF_8));

@@ -22,14 +22,22 @@ public final class Bridge extends BroadcastReceiver {
             String s=i.getStringExtra("event");
             if(s==null || s.length()>150 || s.contains("\n")) return;
             boolean enabled=prefs(c).getBoolean("enabled",true);
-            if(isOrderedBroadcast()) setResultCode(enabled?prefs(c).getInt("mode",1):2);
+            SharedPreferences store=prefs(c);
+            if(isOrderedBroadcast()){
+                setResultCode(enabled?store.getInt("mode",1):2);
+                setResultData(store.getString("chosen","关注"));
+            }
+            String tabs=i.getStringExtra("tabs");
+            if(tabs!=null && tabs.length()<=200 && !tabs.isEmpty())store.edit().putString("tabs",tabs).apply();
             if(s.startsWith("结果 ")){
                 SharedPreferences p=prefs(c);
                 int mode=i.getIntExtra("confirmedMode",0);
                 int visible=i.getIntExtra("visible",0);
+                String hidden=i.getStringExtra("hidden");
+                if(mode==Rule.SMART && !p.getString("chosen","关注").equals(i.getStringExtra("chosen")))return;
                 boolean ok=enabled && mode==p.getInt("mode",1) && visible>0;
                 p.edit().putString("last",s.substring(3)).putString("when",time())
-                    .putInt("confirmedMode",ok?mode:0).putInt("visible",visible).apply();
+                    .putString("hidden",ok?hidden:"").putInt("confirmedMode",ok?mode:0).putInt("visible",visible).apply();
             }
             record(c,s);
         }catch(Exception ignored){}

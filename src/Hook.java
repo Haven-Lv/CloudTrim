@@ -59,7 +59,7 @@ public final class Hook implements IXposedHookLoadPackage {
                             }catch(Throwable e){fail(c,e);}
                         }
                     });
-                    report(c,"结果 1.4.0 已挂接 9.6.43，启动配置 · "+modeName(sync.mode));
+                    report(c,"结果 1.5.0 已挂接 9.6.43，启动配置 · "+modeName(sync.mode));
                     read(c,1);
                 } catch(Throwable e){ fail(c,e); }
             }
@@ -105,6 +105,7 @@ public final class Hook implements IXposedHookLoadPackage {
     }
     private final WeakHashMap<LinearLayout,java.lang.ref.WeakReference<Watch>> watchers=new WeakHashMap<>();
     private Guard.Sync sync;
+    private String chosen="关注";
     private SharedPreferences cache;
     private Handler main;
 
@@ -129,28 +130,30 @@ public final class Hook implements IXposedHookLoadPackage {
         sync=new Guard.Sync(0);
         try{
             cache=c.getSharedPreferences("dev.haven.cloudtrim.settings",Context.MODE_PRIVATE);
+            chosen=cache.getString("chosen","关注");
             sync=new Guard.Sync(cache.getInt("mode",0));
         }catch(Throwable e){cache=null;XposedBridge.log("CloudTrim cache unavailable");}
     }
     private static String modeName(int mode){
-        return mode==0?"无缓存":mode==1?"自动":mode==2?"关闭":"手动第"+(mode-10)+"项";
+        return mode==Rule.SMART?"智能":mode==0?"无缓存":mode==1?"自动":mode==2?"关闭":"手动第"+(mode-10)+"项";
     }
     private void read(Context c,int attempt){
         if(sync.busy)return;
         int id=sync.begin();
         long sent=SystemClock.elapsedRealtime();
-        main.postDelayed(()->finish(c,id,attempt,0,sent),3000);
+        main.postDelayed(()->finish(c,id,attempt,0,sent,null),3000);
         try{
             String pending=cache==null?"":cache.getString("pending","");
-            String msg="读取设置 · 1.4.0 · 第 "+attempt+" 次 · "+modeName(sync.mode)+pending;
+            String msg="读取设置 · 1.5.0 · 第 "+attempt+" 次 · "+modeName(sync.mode)+pending;
             c.sendOrderedBroadcast(event(msg),null,options(),new BroadcastReceiver(){
                 public void onReceive(Context ctx,Intent request){
-                    finish(c,id,attempt,getResultCode(),sent);
+                    finish(c,id,attempt,getResultCode(),sent,getResultData());
                 }
             },main,0,null,null);
-        }catch(Throwable e){finish(c,id,attempt,0,sent);}
+        }catch(Throwable e){finish(c,id,attempt,0,sent,null);}
     }
-    private void finish(Context c,int id,int attempt,int value,long sent){
+    private void finish(Context c,int id,int attempt,int value,long sent,String selection){
+        if(value==Rule.SMART && (selection==null || selection.isEmpty() || selection.length()>1024))value=0;
         int old=sync.mode;
         if(!sync.finish(id,value))return;
         long ms=SystemClock.elapsedRealtime()-sent;
@@ -165,14 +168,16 @@ public final class Hook implements IXposedHookLoadPackage {
                 if(cache!=null)cache.edit().putString("pending"," · 上次 "+Bridge.time()+" "+failure).apply();
                 return;
             }
-            if(old!=value){
+            boolean changed=value==Rule.SMART && !chosen.equals(selection);
+            if(value==Rule.SMART)chosen=selection;
+            if(old!=value || changed){
                 for(java.lang.ref.WeakReference<Watch> r:new java.util.ArrayList<>(watchers.values())){
                     Watch w=r.get();
                     if(w!=null && w.bar.isAttachedToWindow())w.start("同步设置");
                 }
             }
             report(c,(value==2?"结果 ":"")+"已同步 · "+modeName(value)+" · "+ms+"ms");
-            if(cache!=null)cache.edit().putInt("mode",value).remove("pending").apply();
+            if(cache!=null)cache.edit().putInt("mode",value).putString("chosen",chosen).remove("pending").apply();
         }catch(Throwable e){fail(c,e);}
     }
     private final class Watch implements View.OnAttachStateChangeListener,ViewTreeObserver.OnPreDrawListener,Guard.Bar {
@@ -180,8 +185,10 @@ public final class Hook implements IXposedHookLoadPackage {
         final LinearLayout bar;
         final Guard guard=new Guard();
         ViewTreeObserver observer;
-        int generation,index=-1,fixes,previousVisibility;
-        View hidden;
+        int generation,index=-1,fixes,hiddenCount;
+        boolean[] targets;
+        String hiddenNames="";
+        final java.util.IdentityHashMap<View,Integer> originals=new java.util.IdentityHashMap<>();
         float weight;
         boolean verify;
         String cause;
@@ -192,20 +199,19 @@ public final class Hook implements IXposedHookLoadPackage {
         public boolean gone(int i){return child(i).getVisibility()==View.GONE;}
         public void hide(int i){
             View v=child(i);
-            if(hidden!=v){
-                restore();
-                hidden=v;
-                previousVisibility=v.getVisibility();
-                weight=bar.getWeightSum();
-            }
+            if(originals.isEmpty())weight=bar.getWeightSum();
+            if(!originals.containsKey(v))originals.put(v,v.getVisibility());
             v.setVisibility(View.GONE);
             if(weight>0 && bar.getWeightSum()>0)bar.setWeightSum(0);
         }
         void restore(){
-            if(hidden==null)return;
-            if(hidden.getVisibility()==View.GONE)hidden.setVisibility(previousVisibility);
+            if(originals.isEmpty())return;
+            for(java.util.Map.Entry<View,Integer> pair:originals.entrySet()){
+                View v=pair.getKey();
+                if(v.getVisibility()==View.GONE)v.setVisibility(pair.getValue());
+            }
             if(weight>0 && bar.getWeightSum()==0)bar.setWeightSum(weight);
-            hidden=null;
+            originals.clear();
         }
         public void onViewAttachedToWindow(View v){start("底栏挂载");}
         public void onViewDetachedFromWindow(View v){stop();}
@@ -245,10 +251,14 @@ public final class Hook implements IXposedHookLoadPackage {
                     long now=SystemClock.uptimeMillis();
                     if(!"重新隐藏".equals(cause) || fixes==1 || now-lastReport>=3000){
                         lastReport=now;
-                        String result="结果 "+cause+" · 第 "+(index+1)+" 项"+(gone(index)?"已隐藏":"仍显示")+" · 可见 "+visible+"/"+count()+" · 补隐藏 "+fixes+" 次";
-                        Intent feedback=event(result);
-                        if(Guard.confirmed(sync.mode,index,visible,count(),gone(index))){
-                            feedback.putExtra("confirmedMode",sync.mode).putExtra("visible",visible);
+                        boolean allGone=true;
+                        for(int i=0;i<count();i++)if(targets[i] && !gone(i))allGone=false;
+                        boolean smart=sync.mode==Rule.SMART;
+                        String subject=smart?hiddenNames:"第 "+(index+1)+" 项";
+                        String result="结果 "+cause+" · "+subject+(allGone?"已隐藏":"仍显示")+" · 可见 "+visible+"/"+count()+" · 补隐藏 "+fixes+" 次";
+                        Intent feedback=event(result).putExtra("chosen",chosen);
+                        if(smart?Guard.smartConfirmed(hiddenCount,visible,count(),allGone):Guard.confirmed(sync.mode,index,visible,count(),allGone)){
+                            feedback.putExtra("confirmedMode",sync.mode).putExtra("visible",visible).putExtra("hidden",hiddenNames);
                         }
                         send(c,result,feedback);
                     }
@@ -281,17 +291,48 @@ public final class Hook implements IXposedHookLoadPackage {
                     labels[i]=hasLabel(child(i),0);
                     log.append(" ").append(i+1).append("=").append(safe(codes[i])).append("/").append(safe(titles[i]));
                 }
-                int target=Rule.select(sync.mode,codes,titles,labels,linked);
-                if(target<0){
+                String[] names=new String[n];
+                java.util.LinkedHashSet<String> tabs=new java.util.LinkedHashSet<>();
+                for(int i=0;i<n;i++){
+                    names[i]=Rule.name(codes[i],titles[i],labels[i]);
+                    if(!names[i].isEmpty())tabs.add(names[i]);
+                }
+                String layout=String.join("|",tabs);
+                targets=new boolean[n];
+                int result;
+                if(sync.mode==Rule.SMART){
+                    result=Rule.smart(chosen,names,linked,targets);
+                }else{
+                    int target=Rule.select(sync.mode,codes,titles,labels,linked);
+                    result=target<0?target:1;
+                    if(target>=0)targets[target]=true;
+                }
+                if(result>0 && sync.mode==Rule.SMART){
+                    boolean remaining=false;
+                    for(int i=0;i<n;i++)if(!targets[i] && child(i).getVisibility()==View.VISIBLE)remaining=true;
+                    if(!remaining)result=-3;
+                }
+                if(result<0){
                     if(pass<2)main.postDelayed(()->bind(reason,token,pass+1),pass==0?350:1100);
-                    else report(c,"结果 未匹配 · "+log.substring(0,Math.min(120,log.length())));
+                    else {
+                        String why=result==-3?"请至少保留一项":result==-2?"匹配冲突":"未匹配";
+                        String msg="结果 "+why+" · "+log.substring(0,Math.min(120,log.length()));
+                        send(c,msg,event(msg).putExtra("tabs",layout));
+                    }
                     return;
                 }
-                index=target;
-                guard.bind(this,index);
-                if(!gone(index))hide(index);
+                hiddenCount=result;
+                java.util.ArrayList<String> selected=new java.util.ArrayList<>();
+                guard.bind(this,targets);
+                for(int i=0;i<n;i++)if(targets[i]){
+                    if(index<0)index=i;
+                    selected.add(names[i].isEmpty()?"第 "+(i+1)+" 项":names[i]);
+                    if(!gone(i))hide(i);
+                }
+                hiddenNames=String.join("、",selected);
                 cause=reason;verify=true;
-                report(c,log.substring(0,Math.min(135,log.length())));
+                String msg=log.substring(0,Math.min(135,log.length()));
+                send(c,msg,event(msg).putExtra("tabs",layout));
                 bar.invalidate();
             }catch(Throwable e){stop();fail(c,e);}
         }
