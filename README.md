@@ -16,7 +16,7 @@
 | --- | --- |
 | 网易云音乐 | 9.6.43（9006043），包名 com.netease.cloudmusic |
 | Android | 最低 Android 14 |
-| 实测设备 | 小米 15 Ultra（Android 17），云乐简栏 v1.5.0 |
+| 实测设备 | 小米 15 Ultra（Android 17），云乐简栏 v1.5.1 |
 | 框架 | 支持传统 Xposed API 82 的 LSPosed 环境 |
 
 模块会跳过其他网易云音乐版本。使用相同底栏的其他模式也可能生效。本项目与网易云音乐官方无关联。
