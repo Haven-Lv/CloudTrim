@@ -117,7 +117,7 @@ public final class Main extends Activity implements SharedPreferences.OnSharedPr
         LinearLayout content=box(true);
         content.setPadding(dp(24),dp(14),dp(24),dp(8));
         scroll.addView(content);
-        add(content,text("1. 在 LSPosed 启用云乐简栏，作用域仅选网易云音乐 9.6.43。\n\n2. 首次安装或升级后，强行停止网易云音乐再打开，进入首页。\n\n3. 修改设置后切回网易云首页。同步失败时会沿用上次设置。\n\n自动识别只隐藏关注。智能识别可勾选多个入口，按名称匹配，至少保留一项。再次点智能识别可修改。按位置隐藏仅适用于三项底栏。",15,INK,false),0);
+        add(content,text("1. 在 LSPosed 启用云乐简栏，作用域仅选网易云音乐。\n\n2. 首次安装或升级后，强行停止网易云音乐再打开，进入首页。\n\n3. 修改设置后切回网易云首页。同步失败时会沿用上次设置。\n\n自适应模式会先检查底栏结构和文字，识别不明确时保留原样。\n\n自动识别只隐藏关注。智能识别可勾选多个入口，按名称匹配，至少保留一项。再次点智能识别可修改。按位置隐藏仅适用于三项底栏。",15,INK,false),0);
         add(content,text("GitHub 仓库",15,INK,true),20);
         TextView link=text(REPO,15,RED,false);
         link.setMinHeight(dp(48));
@@ -148,10 +148,15 @@ public final class Main extends Activity implements SharedPreferences.OnSharedPr
         page.setPadding(dp(20),dp(24),dp(20),dp(28));
         LinearLayout header=box(false);
         header.addView(text("云乐简栏",28,INK,true),new LinearLayout.LayoutParams(0,-2,1));
-        TextView version=text("v1.5.1",13,RED,true);
+        TextView version=text("v1.6.0",13,RED,true);
         version.setPadding(dp(10),dp(5),dp(10),dp(5));version.setBackground(shape(0xffffe8ec,14));
         header.addView(version);page.addView(header,-1,-2);
-        add(page,text("适配网易云音乐 9.6.43",14,GRAY,false),6);
+        String host="网易云音乐 · 未检测到安装";
+        try{
+            android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(Bridge.HOST,0);
+            host="网易云音乐 "+info.versionName+"  ·  "+(Compat.profile(info.versionName,info.getLongVersionCode())==null?"自适应模式":"专用适配");
+        }catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
+        add(page,text(host,14,GRAY,false),6);
         status=panel();status.setPadding(dp(18),dp(20),dp(18),dp(20));
         LinearLayout head=box(false);
         badge=text("",23,Color.WHITE,true);badge.setGravity(Gravity.CENTER);
@@ -186,7 +191,7 @@ public final class Main extends Activity implements SharedPreferences.OnSharedPr
         String last=p.getString("last",""),when=p.getString("when","");
         int n=p.getInt("visible",0);
         boolean ok=enabled && p.getInt("confirmedMode",0)==IDS[i] && n>0;
-        boolean error=last.startsWith("请至少") || last.startsWith("匹配冲突") || last.startsWith("未匹配") || last.startsWith("处理失败") || last.contains("仍显示") || last.startsWith("版本不匹配");
+        boolean error=last.startsWith("请至少") || last.startsWith("匹配冲突") || last.startsWith("未匹配") || last.startsWith("处理失败") || last.contains("仍显示") || (last.startsWith("版本不匹配") || last.startsWith("未识别底栏"));
         boolean absent=last.startsWith("未匹配") && (smart || mode==1);
         int color=ok?GREEN:!enabled || absent?GRAY:error?RED:0xff855412;
         status.setBackground(shape(ok?0xffdcf6eb:!enabled || absent?0xffe9ecf2:error?0xffffe8ec:0xfffff2d9,20));
@@ -196,7 +201,7 @@ public final class Main extends Activity implements SharedPreferences.OnSharedPr
         String message;
         if(ok)message=(smart?"已隐藏"+p.getString("hidden","所选入口"):mode==1?"「关注」已隐藏":"已隐藏第 "+(mode-10)+" 项")+"，底栏显示 "+n+" 项";
         else if(!enabled)message=last.startsWith("已同步")?"已同步关闭设置":"切回网易云音乐首页，同步关闭设置";
-        else if(last.startsWith("版本不匹配"))message="当前仅适配网易云音乐 9.6.43";
+        else if(last.startsWith("版本不匹配") || last.startsWith("未识别底栏"))message="未能确认当前版本的底栏，请导出日志反馈";
         else if(last.startsWith("请至少"))message="已保留原底栏，请至少留一个可见入口";
         else if(absent && !smart)message="未识别到「关注」，已保留原底栏";
         else if(absent)message="当前底栏未找到所选入口，已保留原样";
@@ -246,7 +251,7 @@ public final class Main extends Activity implements SharedPreferences.OnSharedPr
     protected void onActivityResult(int id,int result,Intent data){
         super.onActivityResult(id,result,data);
         if(id!=7||result!=RESULT_OK||data==null||data.getData()==null)return;
-        String text="CloudTrim 1.5.1 / API "+android.os.Build.VERSION.SDK_INT+" / enabled="+p.getBoolean("enabled",true)+"\n"+p.getString("log","暂无记录");
+        String text="CloudTrim 1.6.0 / API "+android.os.Build.VERSION.SDK_INT+" / enabled="+p.getBoolean("enabled",true)+"\n"+p.getString("log","暂无记录");
         try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")){
             if(out==null)throw new IOException();
             out.write(text.getBytes(StandardCharsets.UTF_8));

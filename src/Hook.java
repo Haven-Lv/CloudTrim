@@ -5,14 +5,15 @@ import android.content.*;
 import android.os.*;
 import android.view.*;
 import android.widget.LinearLayout;
-import java.lang.reflect.Method;
+import java.util.Arrays;
 import java.util.WeakHashMap;
 import de.robv.android.xposed.*;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 public final class Hook implements IXposedHookLoadPackage {
 
-    private Method code,view,at;
+    private Compat.Access access;
+    private String version;
     private boolean installed,resumed;
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam load){
         if(!Bridge.HOST.equals(load.packageName)||!Bridge.HOST.equals(load.processName)) return;
@@ -25,23 +26,27 @@ public final class Hook implements IXposedHookLoadPackage {
                 if(!Bridge.HOST.equals(c.getPackageName())||installed) return;
                 try {
                     android.content.pm.PackageInfo info=c.getPackageManager().getPackageInfo(Bridge.HOST,0);
-                    if(info.getLongVersionCode()!=9006043L || !"9.6.43".equals(info.versionName)){
-                        report(c,"结果 版本不匹配，已跳过 · "+info.getLongVersionCode()); return;
-                    }
+                    long build=info.getLongVersionCode();
+                    version=info.versionName+" ("+build+")";
                     main=new Handler(Looper.getMainLooper());
-                    String base=Bridge.HOST+".theme.ui.";
                     ClassLoader cl=a.getClass().getClassLoader();
-                    Class<?> tab=cl.loadClass(base+"g0"), bar=cl.loadClass(base+"NavigationTabLayout");
-                    code=tab.getMethod("j");
-                    view=tab.getMethod("h");
-                    at=bar.getMethod("k",int.class);
-                    XposedBridge.hookMethod(bar.getDeclaredMethod("q"),new XC_MethodHook(){
-                        protected void afterHookedMethod(MethodHookParam call){
-                            if(call.hasThrowable()) return;
-                            try { watch(c,(LinearLayout)call.thisObject,"底栏重建"); }
-                            catch(Throwable e){ fail(c,e); }
-                        }
-                    });
+                    Class<?> candidate=null;
+                    try{candidate=cl.loadClass(Compat.BAR);}catch(ClassNotFoundException | LinkageError ignored){}
+                    final Class<?> bar=candidate!=null && LinearLayout.class.isAssignableFrom(candidate)?candidate:null;
+                    Compat.Profile profile=Compat.profile(info.versionName,build);
+                    if(profile!=null && bar!=null){
+                        try{
+                            Compat.Access exact=new Compat.Access(bar,View.class,profile);
+                            XposedBridge.hookMethod(exact.rebuild,new XC_MethodHook(){
+                                protected void afterHookedMethod(MethodHookParam call){
+                                    if(call.hasThrowable())return;
+                                    try{watch(c,(LinearLayout)call.thisObject,"底栏重建");}
+                                    catch(Throwable e){fail(c,e);}
+                                }
+                            });
+                            access=exact;
+                        }catch(Throwable e){report(c,"专用适配不可用，尝试自适应 · "+e.getClass().getSimpleName());}
+                    }
                     loadCache(c);
                     installed=true;
                     XposedHelpers.findAndHookMethod(Instrumentation.class,"callActivityOnResume",Activity.class,new XC_MethodHook(){
@@ -52,14 +57,11 @@ public final class Hook implements IXposedHookLoadPackage {
                                 if(resumed)read(c,1);
                                 resumed=true;
                                 View root=current.getWindow().getDecorView();
-                                root.post(()->{
-                                    try{if(root.isAttachedToWindow())findBars(c,bar,root);}
-                                    catch(Throwable e){fail(c,e);}
-                                });
+                                root.post(()->locate(c,bar,root,0));
                             }catch(Throwable e){fail(c,e);}
                         }
                     });
-                    report(c,"结果 1.5.1 已挂接 9.6.43，启动配置 · "+modeName(sync.mode));
+                    report(c,"结果 1.6.0 已挂接 "+version+" · "+(access==null?"自适应":"专用适配")+" · 启动配置 · "+modeName(sync.mode));
                     read(c,1);
                 } catch(Throwable e){ fail(c,e); }
             }
@@ -119,11 +121,33 @@ public final class Hook implements IXposedHookLoadPackage {
         }
         if(bar.isAttachedToWindow())w.start(reason);
     }
-    private void findBars(Context c,Class<?> type,View node){
-        if(type.isInstance(node)){watch(c,(LinearLayout)node,"回到首页");return;}
+    private void locate(Context c,Class<?> type,View root,int pass){
+        try{
+            if(!root.isAttachedToWindow())return;
+            java.util.ArrayList<LinearLayout> found=new java.util.ArrayList<>();
+            findBars(type,root,found);
+            if(found.size()==1){watch(c,found.get(0),"回到首页");return;}
+            if(pass<2)root.postDelayed(()->locate(c,type,root,pass+1),pass==0?400:1400);
+            else if(access==null && sync.mode!=2)report(c,"结果 未识别底栏 · "+version+" · 候选 "+found.size());
+        }catch(Throwable e){fail(c,e);}
+    }
+    private void findBars(Class<?> type,View node,java.util.List<LinearLayout> found){
+        if(node instanceof LinearLayout && (type!=null?type.isInstance(node):
+                node.getClass().getName().startsWith(Compat.UI) && Compat.structure(node,((LinearLayout)node).getChildCount())!=null)){
+            found.add((LinearLayout)node);return;
+        }
         if(node instanceof ViewGroup){
             ViewGroup g=(ViewGroup)node;
-            for(int i=0;i<g.getChildCount();i++)findBars(c,type,g.getChildAt(i));
+            for(int i=0;i<g.getChildCount();i++)findBars(type,g.getChildAt(i),found);
+        }
+    }
+    private static void collect(View v,int depth,java.util.Set<String> names){
+        if(v==null || depth>8 || v.getVisibility()!=View.VISIBLE)return;
+        names.add(Compat.label(v.getContentDescription()));
+        if(v instanceof android.widget.TextView)names.add(Compat.label(((android.widget.TextView)v).getText()));
+        if(v instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)v;
+            for(int i=0;i<group.getChildCount();i++)collect(group.getChildAt(i),depth+1,names);
         }
     }
     private void loadCache(Context c){
@@ -144,7 +168,7 @@ public final class Hook implements IXposedHookLoadPackage {
         main.postDelayed(()->finish(c,id,attempt,0,sent,null),3000);
         try{
             String pending=cache==null?"":cache.getString("pending","");
-            String msg="读取设置 · 1.5.1 · 第 "+attempt+" 次 · "+modeName(sync.mode)+pending;
+            String msg="读取设置 · 1.6.0 · 第 "+attempt+" 次 · "+modeName(sync.mode)+pending;
             c.sendOrderedBroadcast(event(msg),null,options(),new BroadcastReceiver(){
                 public void onReceive(Context ctx,Intent request){
                     finish(c,id,attempt,getResultCode(),sent,getResultData());
@@ -273,24 +297,54 @@ public final class Hook implements IXposedHookLoadPackage {
                 index=-1;verify=false;
                 guard.bind(this,-1);
                 int n=count();
-                if(n<2)return;
-                String[] codes=new String[n], titles=new String[n];
-                boolean[] labels=new boolean[n], linked=new boolean[n];
-                try{
-                    Class<?> p=bar.getClass().getClassLoader().loadClass("hg0.p");
-                    String[] a=(String[])p.getMethod("a2").invoke(null);
-                    if(a!=null && a.length==n)titles=a;
-                }catch(Throwable ignored){}
-                StringBuilder log=new StringBuilder(reason);
-                for(int i=0;i<n;i++){
-                    Object tab=at.invoke(bar,i);
-                    if(tab!=null){
-                        codes[i]=(String)code.invoke(tab);
-                        linked[i]=view.invoke(tab)==child(i);
-                    }
-                    labels[i]=hasLabel(child(i),0);
-                    log.append(" ").append(i+1).append("=").append(safe(codes[i])).append("/").append(safe(titles[i]));
+                if(n<2 || n>8){
+                    if(pass<2)main.postDelayed(()->bind(reason,token,pass+1),500);
+                    else report(c,"结果 未识别底栏 · "+version+" · "+n+" 项");
+                    return;
                 }
+                String[] codes=new String[n],titles=new String[n];
+                boolean[] labels=new boolean[n],linked=new boolean[n];
+                boolean exact=access!=null;
+                if(exact){
+                    try{
+                        if(access.titles!=null){
+                            String[] a=(String[])access.titles.invoke(null);
+                            if(a!=null && a.length==n)titles=a;
+                        }
+                        for(int i=0;i<n;i++){
+                            Object tab=access.at.invoke(bar,i);
+                            if(tab==null || access.view.invoke(tab)!=child(i)){exact=false;break;}
+                            codes[i]=(String)access.code.invoke(tab);
+                            linked[i]=true;
+                            labels[i]=hasLabel(child(i),0);
+                        }
+                    }catch(Throwable ignored){exact=false;}
+                }
+                String route="专用";
+                if(!exact){
+                    String[] detected=Compat.structure(bar,n);
+                    route=detected==null?"界面":"结构";
+                    codes=detected==null?new String[n]:detected;
+                    titles=new String[n];
+                    boolean ambiguous=false;
+                    for(int i=0;i<n;i++){
+                        java.util.Set<String> values=new java.util.HashSet<>();
+                        collect(child(i),0,values);
+                        values.remove("");
+                        if(values.size()>1)ambiguous=true;
+                        titles[i]=Rule.name(codes[i],values.size()==1?values.iterator().next():"",false);
+                        labels[i]="关注".equals(titles[i]);
+                    }
+                    if(ambiguous || !Compat.supports(detected,titles) ||
+                       (detected==null && !Compat.BAR.equals(bar.getClass().getName()))){
+                        if(pass<2)main.postDelayed(()->bind(reason,token,pass+1),pass==0?350:1100);
+                        else report(c,"结果 未识别底栏 · "+version+" · "+route+" · "+Arrays.toString(titles));
+                        return;
+                    }
+                    Arrays.fill(linked,true);
+                }
+                StringBuilder log=new StringBuilder(reason+" · "+route);
+                for(int i=0;i<n;i++)log.append(" ").append(i+1).append("=").append(safe(codes[i])).append("/").append(safe(titles[i]));
                 String[] names=new String[n];
                 java.util.LinkedHashSet<String> tabs=new java.util.LinkedHashSet<>();
                 for(int i=0;i<n;i++){
